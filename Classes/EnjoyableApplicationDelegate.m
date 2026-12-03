@@ -8,6 +8,8 @@
 #import "EnjoyableApplicationDelegate.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <IOKit/hidsystem/IOHIDLib.h>
 
 #import "NJMapping.h"
 #import "NJInput.h"
@@ -51,14 +53,19 @@
     statusItem.button.image = [NSImage imageNamed:@"Status Menu Icon Disabled"];
     statusItem.menu = self.statusItemMenu;
     statusItem.target = self;
+
+    [self installPermissionWarningButton];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    [self installPermissionWarningButton];
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"hidden in status item"]
         && NSRunningApplication.currentApplication.wasLaunchedAsLoginItemOrResume)
         [self transformIntoElement:nil];
     else
         [self.window makeKeyAndOrderFront:nil];
+
+    [self updatePermissionWarning];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)theApplication
@@ -81,6 +88,8 @@
 - (void)applicationWillBecomeActive:(NSNotification *)notification {
     if (self.window.isVisible)
         [self restoreToForeground:notification];
+    [self installPermissionWarningButton];
+    [self updatePermissionWarning];
 }
 
 - (void)transformIntoElement:(id)sender {
@@ -415,10 +424,12 @@
 
 - (void)inputControllerDidStartHID:(NJInputController *)ic {
     [self.dvc hidStarted];
+    [self updatePermissionWarning];
 }
 
 - (void)inputControllerDidStopHID:(NJInputController *)ic {
     [self.dvc hidStopped];
+    [self updatePermissionWarning];
 }
 
 - (void)inputController:(NJInputController *)ic didInput:(NJInput *)input {
@@ -442,6 +453,7 @@
 
 - (IBAction)simulatingEventsChanged:(NSButton *)sender {
     self.ic.simulatingEvents = sender.state == NSControlStateValueOn;
+    [self updatePermissionWarning];
 }
 
 - (void)outputViewController:(NJOutputViewController *)ovc
@@ -454,6 +466,105 @@
 - (NJMapping *)outputViewController:(NJOutputViewController *)ovc
                     mappingForIndex:(NSUInteger)index {
     return self.ic.mappings[index];
+}
+
+// MARK: - Permission warning
+
+- (BOOL)inputMonitoringGranted {
+    return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted;
+}
+
+- (BOOL)eventPostingGranted {
+    return CGPreflightPostEventAccess();
+}
+
+- (void)installPermissionWarningButton {
+    NSButton *btn = self.simulatingEventsButton;
+    if (self.permissionWarningButton || !btn || !btn.superview)
+        return;
+
+    NSLog(@"Enjoyable: installing permission warning button next to %@ (superview=%@)",
+          btn, NSStringFromClass([btn.superview class]));
+
+    NSRect frame = btn.frame;
+    CGFloat size = frame.size.height > 0 ? frame.size.height : 24;
+    NSButton *warning = [[NSButton alloc] initWithFrame:
+        NSMakeRect(NSMaxX(frame) + 4, NSMinY(frame), size, size)];
+    warning.buttonType = NSButtonTypeMomentaryChange;
+    warning.bezelStyle = NSBezelStyleRegularSquare;
+    warning.bordered = NO;
+    warning.title = @"";
+    warning.imagePosition = NSImageOnly;
+    warning.imageScaling = NSImageScaleProportionallyDown;
+    warning.image = [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle.fill"
+                                  accessibilityDescription:@"Permission warning"];
+    warning.toolTip = @"Fix permissions…";
+    warning.target = self;
+    warning.action = @selector(permissionWarningClicked:);
+    warning.hidden = YES;
+    [warning setAutoresizingMask:(btn.autoresizingMask & ~NSViewWidthSizable) | NSViewMinXMargin];
+
+    // The `>` button sits in a tiny NSToolbarItemViewer that clips; add the
+    // warning as a subview on top of the `>` button instead so it always renders.
+    NSView *host = btn;
+    warning.frame = NSMakeRect(btn.bounds.size.width - size + 4, -4, size, size);
+    [warning setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+
+    host.clipsToBounds = NO;
+    if (host.superview)
+        host.superview.clipsToBounds = NO;
+    [host addSubview:warning];
+    [host setNeedsDisplay:YES];
+    self.permissionWarningButton = warning;
+
+    NSLog(@"Enjoyable: warning frame=%@ host=%@ hostBounds=%@",
+          NSStringFromRect(warning.frame), NSStringFromClass([host class]), NSStringFromRect(host.bounds));
+
+    [self updatePermissionWarning];
+}
+
+- (void)updatePermissionWarning {
+    if (!self.permissionWarningButton)
+        return;
+    BOOL inputOK = [self inputMonitoringGranted];
+    BOOL postOK = [self eventPostingGranted];
+    BOOL shown = !(inputOK && postOK);
+    self.permissionWarningButton.hidden = !shown;
+    NSLog(@"Enjoyable: permission warning %@ (inputMonitoring=%d eventPosting=%d)",
+          shown ? @"shown" : @"hidden", inputOK, postOK);
+}
+
+- (void)permissionWarningClicked:(id)sender {
+    BOOL inputOK = [self inputMonitoringGranted];
+    BOOL postOK = [self eventPostingGranted];
+
+    NSAlert *alert = [[NSAlert alloc] init];
+    NSString *panelURL = nil;
+
+    if (!inputOK) {
+        // Prioritize Input Monitoring: it breaks the app's initial use.
+        alert.messageText = @"Input Monitoring isn't enabled";
+        alert.informativeText =
+            @"Enjoyable needs Input Monitoring permission to read your controller. "
+            @"Enable Enjoyable in System Settings → Privacy & Security → Input Monitoring. "
+            @"You'll need to restart Enjoyable after enabling it.";
+        panelURL = @"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent";
+    } else if (!postOK) {
+        // Event posting isn't available, but input is.
+        alert.messageText = @"Event posting isn't available";
+        alert.informativeText =
+            @"Enjoyable can read your controller, but it can't post synthesized "
+            @"keypresses or mouse events to other apps. Enable Enjoyable in "
+            @"System Settings → Privacy & Security → Accessibility.";
+        panelURL = @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+    }
+
+    [alert addButtonWithTitle:@"Settings…"];
+    [alert addButtonWithTitle:@"OK"];
+
+    if ([alert runModal] == NSAlertFirstButtonReturn && panelURL) {
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:panelURL]];
+    }
 }
 
 @end

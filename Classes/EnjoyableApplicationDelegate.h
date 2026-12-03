@@ -30,6 +30,9 @@
 @property (nonatomic, strong) IBOutlet NSWindow *window;
 @property (nonatomic, strong) IBOutlet NSButton *simulatingEventsButton;
 
+// Non-IBOutlet button created at runtime; shown when a permission is missing.
+@property (nonatomic, strong) NSButton *permissionWarningButton;
+
 - (IBAction)restoreToForeground:(id)sender;
 - (IBAction)importMappingClicked:(id)sender;
 - (IBAction)exportMappingClicked:(id)sender;

@@ -78,18 +78,15 @@ static void _remove(void *ctx, IOReturn inResult, void *inSender, IOHIDDeviceRef
     if (self.running)
         return;
 
-#ifdef HID_TRACE
-    // Check (and, if needed, request) Input Monitoring permission so the
-    // caller can tell "permissioned" apart from "no matching devices".
-    IOHIDAccessType access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent);
-    NSLog(@"IOHIDCheckAccess(listen event) -> %s",
-          access == kIOHIDAccessTypeGranted ? "granted"
-          : access == kIOHIDAccessTypeDenied ? "denied" : "unknown");
-    if (access != kIOHIDAccessTypeGranted) {
+    // Input Monitoring ("listen event") permission; log if not granted.
+    IOHIDAccessType listenAccess = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent);
+    if (listenAccess != kIOHIDAccessTypeGranted) {
+        NSLog(@"Enjoyable: Input Monitoring permission is %s; controller input will not work. "
+              "Enable Enjoyable in System Settings → Privacy & Security → Input Monitoring.",
+              listenAccess == kIOHIDAccessTypeDenied ? "denied" : "unknown");
         BOOL granted = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);
-        NSLog(@"IOHIDRequestAccess(listen event) -> %s", granted ? "granted" : "denied");
+        NSLog(@"Enjoyable: requested Input Monitoring access -> %s", granted ? "granted" : "not granted");
     }
-#endif
 
     IOHIDManagerRef manager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
     // Match everything; controller filtering happens in _add.

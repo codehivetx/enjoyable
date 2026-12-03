@@ -12,6 +12,7 @@
 #import "NJEvents.h"
 
 #import <QuartzCore/CADisplayLink.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 @interface NJInputController ()
 
@@ -221,6 +222,14 @@
             [self stopHid];
         else
             [self startHid];
+
+        if (simulatingEvents && !CGPreflightPostEventAccess()) {
+            NSLog(@"Enjoyable: Accessibility permission for synthesized output is not granted; "
+                  "mapped keypresses/mouse will not reach other apps. "
+                  "Enable Enjoyable in System Settings → Privacy & Security → Accessibility.");
+            BOOL granted = CGRequestPostEventAccess();
+            NSLog(@"Enjoyable: requested event-posting access -> %s", granted ? "granted" : "not granted");
+        }
     }
 }
 
