@@ -50,3 +50,15 @@ Guidance for agents working in this repo.
   `XcodeRefreshCodeIssuesInFile` for quick per-file diagnostics.
 - Linking new frameworks: `UpdateTargetBuildSetting` with
   `OTHER_LDFLAGS` (e.g. `-framework UniformTypeIdentifiers`).
+
+## Known hardware / controller matching
+
+- Logitech Gamepad F310 (reports as *Logitech Dual Action* in D mode): back
+  switch **D** = DirectInput vs **X** = Xinput. **D** reports
+  `kHIDPage_GenericDesktop` + `kHIDUsage_GD_Joystick` (usage page 1, usage 4);
+  **X** would report `kHIDUsage_GD_GamePad` (usage 5). On this project, **D
+  works, X does not match** — use D. (Known issue, not fixed.)
+- `NJHIDManager` matches everything (`IOHIDManagerSetDeviceMatchingMultiple(NULL)`)
+  and filters `_isControllerDevice` on readable **`PrimaryUsagePage` /
+  `PrimaryUsage`**. Note: `DeviceUsagePage`/`DeviceUsage` are *matching* keys,
+  not readable device properties.

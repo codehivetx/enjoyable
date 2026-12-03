@@ -28,9 +28,17 @@ the key you want to map it for. Then press the ▶ button and switch
 back to your game. For more details, Enjoyable has a in-application
 manual available in Help Viewer via `⌘?`.
 
-Enjoyable works by sending input events, like keypresses and mouse movement, to other applications on your Mac.  In order for Enjoyable to properly function with more recent versions of macOS, you must enable Enjoyable via the Accessibility option in the Privacy pane of Security & Privacy preferences.
+Enjoyable works by sending input events, like keypresses and mouse movement, to other applications on your Mac. On recent versions of macOS you must grant Enjoyable **two** separate permissions in **System Settings → Privacy & Security** (formerly Security & Privacy):
 
-To open this pane on your Mac, choose Apple menu > System Preferences, click Security & Privacy, click Privacy, then select the Accessibility option from the list.
+ * **Input Monitoring** — to *read* your controller / HID devices: enable Enjoyable. (Without it, no input devices are detected.)
+ * **Accessibility** — to *send* synthesized keypresses and mouse events to other apps: enable Enjoyable. (Without it, events aren't posted to other applications.)
+
+Both are required. If you changed Enjoyable's code-signing identity or rebuilt it, remove and re-add it in both lists. You can also open these panes directly with this command:
+
+```shell
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+```
 
 ## Requirements
 
